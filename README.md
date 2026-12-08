@@ -60,8 +60,8 @@ Variables principales:
 
 | Variable | Descripción |
 |---|---|
-| `SUPABASE_DB_URL` | URL JDBC de PostgreSQL/Supabase |
-| `SUPABASE_DB_USER` | Usuario de PostgreSQL/Supabase |
+| `SUPABASE_DB_URL` | URL de PostgreSQL/Supabase (JDBC o URI `postgresql://`) |
+| `SUPABASE_DB_USER` | Usuario de PostgreSQL/Supabase (`postgres.<PROJECT_REF>` en el pooler) |
 | `SUPABASE_DB_PASSWORD` | Contraseña de PostgreSQL/Supabase |
 | `CORS_ALLOWED_ORIGINS` | Orígenes permitidos para consumir la API |
 | `CLOUDINARY_CLOUD_NAME` | Nombre del cloud de Cloudinary |
@@ -70,6 +70,38 @@ Variables principales:
 | `STRIPE_ENABLED` | Habilita Stripe (`true`/`false`; por defecto `false`) |
 | `STRIPE_SECRET_KEY` | Clave secreta Stripe; usar `sk_test_...` en pruebas |
 | `STRIPE_WEBHOOK_SECRET` | Secreto de firma del endpoint webhook (`whsec_...`) |
+
+### Conexión a Supabase en Render
+
+Para un backend permanente usa **Session pooler (puerto 5432)**, no el
+Transaction pooler. Copia la cadena completa desde **Supabase → Connect**.
+La forma más segura es configurar una sola variable con usuario y contraseña
+incluidos:
+
+```text
+SUPABASE_DB_URL=postgresql://postgres.<PROJECT_REF>:<PASSWORD>@aws-<N>-<REGION>.pooler.supabase.com:5432/postgres?sslmode=require
+```
+
+También se aceptan `SUPABASE_DB_URL=jdbc:postgresql://...` con
+`SUPABASE_DB_USER` y `SUPABASE_DB_PASSWORD` por separado. En ese caso:
+
+- Pooler compartido: usuario `postgres.<PROJECT_REF>`, puerto `5432` (o `6543`
+  solo para Transaction pooler).
+- Conexión directa (`db.<PROJECT_REF>.supabase.co`): usuario `postgres` **sin**
+  sufijo.
+
+`DatabaseEnvironmentPostProcessor` normaliza la URL antes de crear el
+DataSource: convierte `postgresql://` a `jdbc:postgresql://`, extrae las
+credenciales incluidas en la URL, añade `sslmode=require` y valida que host,
+puerto y usuario pertenezcan al mismo modo de conexión. Si detecta una mezcla,
+el arranque falla con un mensaje accionable (sin mostrar la contraseña).
+
+Si aparece `FATAL: (ENOTFOUND) tenant/user postgres.<ref> not found` o
+`Tenant or user not found`, el pooler no pudo identificar el proyecto: el host,
+el puerto y el usuario no salen de la misma cadena de conexión. No es un
+problema de contraseña. Vuelve a copiar la cadena desde el panel de Supabase y
+elimina de Render cualquier variable duplicada (`DB_URL`, `DATABASE_URL`,
+`SUPABASE_DB_USER`, etc.).
 
 Opcionales:
 
