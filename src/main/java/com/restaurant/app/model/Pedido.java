@@ -91,6 +91,10 @@ public class Pedido extends EntidadUuid {
     @Column(name = "pago_referencia", length = 100)
     private String pagoReferencia;
 
+    /** RF032: celular Nequi desde el que se hizo la transferencia (destino del reembolso). */
+    @Column(name = "pago_cuenta_origen", length = 20)
+    private String pagoCuentaOrigen;
+
     @Column(name = "pago_anticipo", nullable = false)
     private boolean pagoAnticipo = false;
 

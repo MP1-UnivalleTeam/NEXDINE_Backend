@@ -348,7 +348,9 @@ public class PedidoController {
     }
 
     @PostMapping("/{pedidoId}/pago/confirmar")
-    public ResponseEntity<?> confirmarPago(@PathVariable UUID pedidoId, HttpSession session) {
+    public ResponseEntity<?> confirmarPago(@PathVariable UUID pedidoId,
+                                           @RequestParam(required = false) String cuentaOrigen,
+                                           HttpSession session) {
         Usuario usuario = usuarioActual(session);
         if (usuario == null) {
             return ResponseEntity.status(401).build();
@@ -358,7 +360,7 @@ public class PedidoController {
                     .body(Map.of("error", "No tiene permisos para confirmar pagos."));
         }
         try {
-            Pedido pedido = pagoService.confirmarPago(usuario, pedidoId);
+            Pedido pedido = pagoService.confirmarPago(usuario, pedidoId, cuentaOrigen);
             return ResponseEntity.ok(pedidoService.obtenerResumen(pedido.getId()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

@@ -103,6 +103,7 @@ public class ReembolsoService {
                     fila.put("telefono", pedido.getTelefono());
                     fila.put("correo", pedido.getCorreo() != null ? pedido.getCorreo() : "");
                     fila.put("pagoMetodo", pedido.getPagoMetodo() != null ? pedido.getPagoMetodo() : "");
+                    fila.put("cuentaOrigen", pedido.getPagoCuentaOrigen() != null ? pedido.getPagoCuentaOrigen() : "");
                     fila.put("motivoCancelacion", pedido.getMotivoCancelacion() != null ? pedido.getMotivoCancelacion() : "");
                     fila.put("fechaCancelacion", pedido.getFechaCancelacion());
                     fila.put("pagado", pagado);
@@ -146,6 +147,10 @@ public class ReembolsoService {
                     + disponible.setScale(0, RoundingMode.HALF_UP).toPlainString() + ").");
         }
         String destino = FacturacionService.opcional(datos.get("destino"), 60);
+        if ("NEQUI".equals(metodo) && destino == null) {
+            // Por defecto se devuelve a la misma cuenta desde la que transfirió el cliente.
+            destino = pedido.getPagoCuentaOrigen();
+        }
         if ("NEQUI".equals(metodo) && (destino == null || !destino.replaceAll("\\s", "").matches("3\\d{9}"))) {
             throw new IllegalArgumentException("Indica el número de celular Nequi (10 dígitos, empieza por 3).");
         }

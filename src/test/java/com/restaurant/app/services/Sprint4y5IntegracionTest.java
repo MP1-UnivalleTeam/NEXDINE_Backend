@@ -271,17 +271,25 @@ class Sprint4y5IntegracionTest {
         Pedido pagado = pedidos.findById(pedido.getId()).orElseThrow();
         pagado.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
         pagado.setPagoMetodo(CatalogoPedidos.METODO_TRANSFERENCIA);
+        pagado.setPagoCuentaOrigen("3109876543");
         pedidos.save(pagado);
         pedidoService.cancelarPedido(admin, pedido.getId(), "Producto agotado");
 
         BigDecimal total = pedidos.findById(pedido.getId()).orElseThrow().getTotal();
+        assertEquals("3109876543", reembolsoService.pendientes(admin).get(0).get("cuentaOrigen"));
         assertThrows(IllegalArgumentException.class, () -> reembolsoService.crear(admin, pedido.getId(),
                 Map.of("metodo", "NEQUI", "destino", "3001234567", "monto", total.add(BigDecimal.ONE).toPlainString())));
         assertThrows(IllegalArgumentException.class, () -> reembolsoService.crear(admin, pedido.getId(),
                 Map.of("metodo", "NEQUI", "destino", "123", "monto", "1000")));
 
+        // Sin destino, se devuelve a la cuenta desde la que transfirió el cliente.
+        Map<String, Object> aOrigen = reembolsoService.crear(admin, pedido.getId(),
+                Map.of("metodo", "NEQUI", "monto", "1000"));
+        assertEquals("3109876543", aOrigen.get("destino"));
+
+        BigDecimal resto = total.subtract(new BigDecimal("1000"));
         Map<String, Object> reembolso = reembolsoService.crear(admin, pedido.getId(),
-                Map.of("metodo", "NEQUI", "destino", "300 123 4567", "monto", total.toPlainString()));
+                Map.of("metodo", "NEQUI", "destino", "300 123 4567", "monto", resto.toPlainString()));
         assertEquals("EN_PROCESO", reembolso.get("estado"));
         assertEquals("3001234567", reembolso.get("destino"));
 

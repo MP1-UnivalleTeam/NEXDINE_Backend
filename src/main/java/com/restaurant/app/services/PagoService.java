@@ -167,6 +167,12 @@ public class PagoService {
 
     @Transactional
     public Pedido confirmarPago(Usuario usuario, UUID pedidoId) {
+        return confirmarPago(usuario, pedidoId, null);
+    }
+
+    /** Para una transferencia exige el celular Nequi de origen, al que irá un eventual reembolso. */
+    @Transactional
+    public Pedido confirmarPago(Usuario usuario, UUID pedidoId, String cuentaOrigen) {
         if (usuario == null || usuario.getRol() == null
                 || !ROLES_CONFIRMACION.contains(usuario.getRol())) {
             throw new IllegalStateException(
@@ -181,6 +187,14 @@ public class PagoService {
                     "No se puede confirmar el pago de un pedido cancelado.");
         }
 
+        if (CatalogoPedidos.METODO_TRANSFERENCIA.equals(pedido.getPagoMetodo())) {
+            String cuenta = cuentaOrigen == null ? "" : cuentaOrigen.replaceAll("\\s", "");
+            if (!cuenta.matches("3\\d{9}")) {
+                throw new IllegalArgumentException(
+                        "Indica el celular Nequi desde el que transfirió el cliente (10 dígitos, empieza por 3).");
+            }
+            pedido.setPagoCuentaOrigen(cuenta);
+        }
         pedido.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
         Pedido guardado = pedidoRepository.save(pedido);
 
@@ -256,6 +270,7 @@ public class PagoService {
                 ? BigDecimal.ZERO : pedido.getPagoCambio());
         respuesta.put("pagoReferencia", pedido.getPagoReferencia() == null
                 ? "" : pedido.getPagoReferencia());
+        respuesta.put("pagoCuentaOrigen", pedido.getPagoCuentaOrigen() == null ? "" : pedido.getPagoCuentaOrigen());
         respuesta.put("pagoAnticipo", pedido.isPagoAnticipo());
         respuesta.put("pagoFechaActualizacion", pedido.getPagoFechaActualizacion());
         respuesta.put("total", pedidoService.obtenerTotalCalculado(pedidoId));

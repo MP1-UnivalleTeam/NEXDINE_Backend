@@ -141,6 +141,28 @@ class PagoServiceTest {
     }
 
     @Test
+    void confirmarTransferenciaGuardaLaCuentaNequiDeOrigen() {
+        Pedido pedido = pedido("MESA", "PENDIENTE");
+        pedido.setPagoMetodo("TRANSFERENCIA");
+        Sucursal sucursal = sucursal(pedido.getSucursalId());
+        Mesero mesero = mesero(pedido.getSucursalId());
+        when(pedidoRepository.findById(pedido.getId())).thenReturn(Optional.of(pedido));
+        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(i -> i.getArgument(0));
+        when(sucursalRepository.findById(pedido.getSucursalId())).thenReturn(Optional.of(sucursal));
+        when(usuarioContextService.obtenerContexto(mesero)).thenReturn(
+                new UsuarioContextService.UsuarioContext(
+                        sucursal.getRestauranteId(), pedido.getSucursalId(), "MESERO"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pagoService.confirmarPago(mesero, pedido.getId(), null));
+        assertEquals("PENDIENTE", pedido.getPagoEstado());
+
+        Pedido guardado = pagoService.confirmarPago(mesero, pedido.getId(), "310 987 6543");
+        assertEquals("PAGADO", guardado.getPagoEstado());
+        assertEquals("3109876543", guardado.getPagoCuentaOrigen());
+    }
+
+    @Test
     void confirmarPagoRequierePersonalAutorizado() {
         Pedido pedido = pedido("MESA", "PENDIENTE");
         when(pedidoRepository.findById(pedido.getId())).thenReturn(Optional.of(pedido));
