@@ -103,7 +103,8 @@ public class ReembolsoService {
                     fila.put("telefono", pedido.getTelefono());
                     fila.put("correo", pedido.getCorreo() != null ? pedido.getCorreo() : "");
                     fila.put("pagoMetodo", pedido.getPagoMetodo() != null ? pedido.getPagoMetodo() : "");
-                    fila.put("cuentaOrigen", pedido.getPagoCuentaOrigen() != null ? pedido.getPagoCuentaOrigen() : "");
+                    // El personal no necesita ver la cuenta del cliente: crear() la toma del pedido.
+                    fila.put("tieneCuentaOrigen", pedido.getPagoCuentaOrigen() != null);
                     fila.put("metodoSugerido", metodoSugerido(pedido));
                     fila.put("motivoCancelacion", pedido.getMotivoCancelacion() != null ? pedido.getMotivoCancelacion() : "");
                     fila.put("fechaCancelacion", pedido.getFechaCancelacion());

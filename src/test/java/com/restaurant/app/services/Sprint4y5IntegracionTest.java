@@ -276,7 +276,7 @@ class Sprint4y5IntegracionTest {
         pedidoService.cancelarPedido(admin, pedido.getId(), "Producto agotado");
 
         BigDecimal total = pedidos.findById(pedido.getId()).orElseThrow().getTotal();
-        assertEquals("3109876543", reembolsoService.pendientes(admin).get(0).get("cuentaOrigen"));
+        assertEquals(true, reembolsoService.pendientes(admin).get(0).get("tieneCuentaOrigen"));
         assertThrows(IllegalArgumentException.class, () -> reembolsoService.crear(admin, pedido.getId(),
                 Map.of("metodo", "NEQUI", "destino", "3001234567", "monto", total.add(BigDecimal.ONE).toPlainString())));
         assertThrows(IllegalArgumentException.class, () -> reembolsoService.crear(admin, pedido.getId(),
