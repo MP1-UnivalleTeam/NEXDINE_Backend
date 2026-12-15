@@ -6,6 +6,7 @@ import com.restaurant.app.model.Usuario;
 import com.restaurant.app.repository.PedidoRepository;
 import com.restaurant.app.repository.SucursalRepository;
 import com.restaurant.app.util.CatalogoPedidos;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -28,6 +29,13 @@ public class PagoService {
             "MESERO", "COCINERO", "ADMINISTRADOR", "SUPERADMIN");
     private static final Set<String> ROLES_CONFIRMACION = Set.of(
             "MESERO", "ADMINISTRADOR", "SUPERADMIN");
+
+    /**
+     * Simulación académica: sin pasarela real, la transferencia hecha por el cliente en la web
+     * se da por pagada. Con pagos reales hay que ponerlo en false (PAGO_SIMULADO=false).
+     */
+    @Value("${pago.simulado:true}")
+    private boolean pagoSimulado = true;
 
     private final PedidoRepository pedidoRepository;
     private final PedidoService pedidoService;
@@ -201,6 +209,27 @@ public class PagoService {
                     "No se puede confirmar el pago de un pedido cancelado.");
         }
 
+        return marcarPagado(pedido);
+    }
+
+    /** Pago simulado de una transferencia hecha por el dueño del pedido (cliente o invitado). */
+    @Transactional
+    public Pedido pagarTransferenciaSimulada(Usuario actor, UUID pedidoId, String cuentaOrigen) {
+        if (!pagoSimulado) {
+            throw new IllegalStateException("El pago simulado está desactivado.");
+        }
+        if (cuentaOrigen == null || cuentaOrigen.isBlank()) {
+            throw new IllegalArgumentException("Indica el celular Nequi desde el que transfieres.");
+        }
+        solicitarMetodoPago(actor, pedidoId, CatalogoPedidos.METODO_TRANSFERENCIA, cuentaOrigen);
+        Pedido pedido = cargarPedidoAutorizado(actor, pedidoId);
+        pedido.setPagoImporteRecibido(pedidoService.obtenerTotalCalculado(pedidoId).setScale(2, RoundingMode.HALF_UP));
+        pedido.setPagoCambio(BigDecimal.ZERO);
+        pedido.setPagoFechaActualizacion(LocalDateTime.now());
+        return marcarPagado(pedido);
+    }
+
+    private Pedido marcarPagado(Pedido pedido) {
         pedido.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
         Pedido guardado = pedidoRepository.save(pedido);
 

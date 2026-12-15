@@ -160,6 +160,34 @@ class PagoServiceTest {
     }
 
     @Test
+    void transferenciaSimuladaDelClienteQuedaPagadaConSuNequi() {
+        Pedido pedido = pedido("PARA_LLEVAR", "PENDIENTE");
+        when(pedidoRepository.findById(pedido.getId())).thenReturn(Optional.of(pedido));
+        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(i -> i.getArgument(0));
+        when(pedidoService.obtenerTotalCalculado(pedido.getId())).thenReturn(new BigDecimal("100.00"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pagoService.pagarTransferenciaSimulada(null, pedido.getId(), " "));
+
+        Pedido pagado = pagoService.pagarTransferenciaSimulada(null, pedido.getId(), "3109876543");
+
+        assertEquals("PAGADO", pagado.getPagoEstado());
+        assertEquals("TRANSFERENCIA", pagado.getPagoMetodo());
+        assertEquals("3109876543", pagado.getPagoCuentaOrigen());
+        assertEquals(new BigDecimal("100.00"), pagado.getPagoImporteRecibido());
+    }
+
+    @Test
+    void transferenciaSimuladaNoSePuedeSiSeDesactiva() {
+        Pedido pedido = pedido("PARA_LLEVAR", "PENDIENTE");
+        org.springframework.test.util.ReflectionTestUtils.setField(pagoService, "pagoSimulado", false);
+
+        assertThrows(IllegalStateException.class,
+                () -> pagoService.pagarTransferenciaSimulada(null, pedido.getId(), "3109876543"));
+        verify(pedidoRepository, never()).save(any());
+    }
+
+    @Test
     void confirmarPagoRequierePersonalAutorizado() {
         Pedido pedido = pedido("MESA", "PENDIENTE");
         when(pedidoRepository.findById(pedido.getId())).thenReturn(Optional.of(pedido));

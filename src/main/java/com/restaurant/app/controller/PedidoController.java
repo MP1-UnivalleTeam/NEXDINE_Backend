@@ -386,6 +386,24 @@ public class PedidoController {
         }
     }
 
+    @PostMapping("/{pedidoId}/pago/transferencia-simulada")
+    public ResponseEntity<?> pagarTransferenciaSimulada(@PathVariable UUID pedidoId,
+                                                        @RequestParam String cuentaOrigen,
+                                                        HttpSession session) {
+        Usuario usuario = usuarioActual(session);
+        if (!puedeAccederPago(usuario, pedidoId, session)) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            pagoService.pagarTransferenciaSimulada(actorPago(usuario), pedidoId, cuentaOrigen);
+            return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PostMapping("/{pedidoId}/pago/en-linea")
     public ResponseEntity<?> registrarPagoEnLinea(@PathVariable UUID pedidoId,
                                                   @RequestParam BigDecimal monto,
