@@ -314,13 +314,14 @@ public class PedidoController {
     @PutMapping("/{pedidoId}/pago/metodo")
     public ResponseEntity<?> seleccionarMetodoPago(@PathVariable UUID pedidoId,
                                                    @RequestParam String metodo,
+                                                   @RequestParam(required = false) String cuentaOrigen,
                                                    HttpSession session) {
         Usuario usuario = usuarioActual(session);
         if (!puedeAccederPago(usuario, pedidoId, session)) {
             return ResponseEntity.notFound().build();
         }
         try {
-            pagoService.solicitarMetodoPago(actorPago(usuario), pedidoId, metodo);
+            pagoService.solicitarMetodoPago(actorPago(usuario), pedidoId, metodo, cuentaOrigen);
             return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -348,9 +349,7 @@ public class PedidoController {
     }
 
     @PostMapping("/{pedidoId}/pago/confirmar")
-    public ResponseEntity<?> confirmarPago(@PathVariable UUID pedidoId,
-                                           @RequestParam(required = false) String cuentaOrigen,
-                                           HttpSession session) {
+    public ResponseEntity<?> confirmarPago(@PathVariable UUID pedidoId, HttpSession session) {
         Usuario usuario = usuarioActual(session);
         if (usuario == null) {
             return ResponseEntity.status(401).build();
@@ -360,7 +359,7 @@ public class PedidoController {
                     .body(Map.of("error", "No tiene permisos para confirmar pagos."));
         }
         try {
-            Pedido pedido = pagoService.confirmarPago(usuario, pedidoId, cuentaOrigen);
+            Pedido pedido = pagoService.confirmarPago(usuario, pedidoId);
             return ResponseEntity.ok(pedidoService.obtenerResumen(pedido.getId()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

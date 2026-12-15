@@ -50,8 +50,16 @@ public class PagoService {
         this.sucursalRepository = sucursalRepository;
     }
 
-    @Transactional
     public Pedido solicitarMetodoPago(Usuario usuario, UUID pedidoId, String metodo) {
+        return solicitarMetodoPago(usuario, pedidoId, metodo, null);
+    }
+
+    /**
+     * RF032: en una transferencia hecha desde la web el cliente indica su celular Nequi,
+     * y a esa cuenta irá un eventual reembolso. En el punto de venta no se pide.
+     */
+    @Transactional
+    public Pedido solicitarMetodoPago(Usuario usuario, UUID pedidoId, String metodo, String cuentaOrigen) {
         Pedido pedido = cargarPedidoAutorizado(usuario, pedidoId);
         String normalizado = metodo == null ? ""
                 : metodo.trim().toUpperCase(Locale.ROOT)
@@ -71,10 +79,22 @@ public class PagoService {
             throw new IllegalArgumentException(
                     "El pago contra entrega solo está disponible para pedidos a domicilio.");
         }
+        String cuenta = null;
+        if (CatalogoPedidos.METODO_TRANSFERENCIA.equals(normalizado) && cuentaOrigen != null && !cuentaOrigen.isBlank()) {
+            cuenta = cuentaOrigen.replaceAll("\\s", "");
+            if (!cuenta.matches("3\\d{9}")) {
+                throw new IllegalArgumentException("El celular Nequi debe tener 10 dígitos y empezar por 3.");
+            }
+        }
         if (normalizado.equals(pedido.getPagoMetodo())) {
+            if (cuenta != null) {
+                pedido.setPagoCuentaOrigen(cuenta);
+                return pedidoRepository.save(pedido);
+            }
             return pedido;
         }
 
+        pedido.setPagoCuentaOrigen(cuenta);
         pedido.setPagoMetodo(normalizado);
         pedido.setPagoEstado(CatalogoPedidos.PAGO_PENDIENTE);
         pedido.setPagoImporteRecibido(null);
@@ -167,12 +187,6 @@ public class PagoService {
 
     @Transactional
     public Pedido confirmarPago(Usuario usuario, UUID pedidoId) {
-        return confirmarPago(usuario, pedidoId, null);
-    }
-
-    /** Para una transferencia exige el celular Nequi de origen, al que irá un eventual reembolso. */
-    @Transactional
-    public Pedido confirmarPago(Usuario usuario, UUID pedidoId, String cuentaOrigen) {
         if (usuario == null || usuario.getRol() == null
                 || !ROLES_CONFIRMACION.contains(usuario.getRol())) {
             throw new IllegalStateException(
@@ -187,14 +201,6 @@ public class PagoService {
                     "No se puede confirmar el pago de un pedido cancelado.");
         }
 
-        if (CatalogoPedidos.METODO_TRANSFERENCIA.equals(pedido.getPagoMetodo())) {
-            String cuenta = cuentaOrigen == null ? "" : cuentaOrigen.replaceAll("\\s", "");
-            if (!cuenta.matches("3\\d{9}")) {
-                throw new IllegalArgumentException(
-                        "Indica el celular Nequi desde el que transfirió el cliente (10 dígitos, empieza por 3).");
-            }
-            pedido.setPagoCuentaOrigen(cuenta);
-        }
         pedido.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
         Pedido guardado = pedidoRepository.save(pedido);
 

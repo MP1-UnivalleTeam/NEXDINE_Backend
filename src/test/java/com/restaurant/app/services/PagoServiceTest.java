@@ -141,25 +141,22 @@ class PagoServiceTest {
     }
 
     @Test
-    void confirmarTransferenciaGuardaLaCuentaNequiDeOrigen() {
-        Pedido pedido = pedido("MESA", "PENDIENTE");
-        pedido.setPagoMetodo("TRANSFERENCIA");
-        Sucursal sucursal = sucursal(pedido.getSucursalId());
-        Mesero mesero = mesero(pedido.getSucursalId());
+    void transferenciaWebGuardaLaCuentaNequiDelClienteYElPuntoDeVentaNoLaPide() {
+        Pedido pedido = pedido("PARA_LLEVAR", "PENDIENTE");
         when(pedidoRepository.findById(pedido.getId())).thenReturn(Optional.of(pedido));
         when(pedidoRepository.save(any(Pedido.class))).thenAnswer(i -> i.getArgument(0));
-        when(sucursalRepository.findById(pedido.getSucursalId())).thenReturn(Optional.of(sucursal));
-        when(usuarioContextService.obtenerContexto(mesero)).thenReturn(
-                new UsuarioContextService.UsuarioContext(
-                        sucursal.getRestauranteId(), pedido.getSucursalId(), "MESERO"));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> pagoService.confirmarPago(mesero, pedido.getId(), null));
-        assertEquals("PENDIENTE", pedido.getPagoEstado());
+        assertThrows(IllegalArgumentException.class, () -> pagoService.solicitarMetodoPago(
+                null, pedido.getId(), "TRANSFERENCIA", "123"));
 
-        Pedido guardado = pagoService.confirmarPago(mesero, pedido.getId(), "310 987 6543");
-        assertEquals("PAGADO", guardado.getPagoEstado());
-        assertEquals("3109876543", guardado.getPagoCuentaOrigen());
+        Pedido web = pagoService.solicitarMetodoPago(null, pedido.getId(), "TRANSFERENCIA", "310 987 6543");
+        assertEquals("3109876543", web.getPagoCuentaOrigen());
+
+        // Cambiar de método borra la cuenta; en el punto de venta se elige sin pedirla.
+        Pedido efectivo = pagoService.solicitarMetodoPago(null, pedido.getId(), "EFECTIVO", null);
+        assertEquals(null, efectivo.getPagoCuentaOrigen());
+        Pedido punto = pagoService.solicitarMetodoPago(null, pedido.getId(), "TRANSFERENCIA", null);
+        assertEquals(null, punto.getPagoCuentaOrigen());
     }
 
     @Test

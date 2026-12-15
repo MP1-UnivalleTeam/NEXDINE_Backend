@@ -78,7 +78,7 @@ class PedidoEventosSseTest {
                         .session(sesion))
                 .andExpect(status().isOk());
         // El dueño del pedido no es personal: el servicio de pagos lo recibe como cliente anónimo.
-        verify(pagoService).solicitarMetodoPago(isNull(), eq(pedidoId), eq("EFECTIVO"));
+        verify(pagoService).solicitarMetodoPago(isNull(), eq(pedidoId), eq("EFECTIVO"), isNull());
     }
 
     @Test
