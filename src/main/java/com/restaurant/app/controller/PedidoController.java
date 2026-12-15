@@ -163,14 +163,17 @@ public class PedidoController {
         return ResponseEntity.ok(pedidoService.listarPedidosCliente(usuario.getId()));
     }
 
+    // El tipo debe ser ResponseEntity<SseEmitter>: con ResponseEntity<?> Spring busca un conversor
+    // JSON para text/event-stream, no lo encuentra y responde 500. EventSource no lee el cuerpo
+    // de los errores, así que 401/403 van sin cuerpo.
     @GetMapping("/activos/eventos")
-    public ResponseEntity<?> escucharCambios(HttpSession session) {
+    public ResponseEntity<SseEmitter> escucharCambios(HttpSession session) {
         Usuario usuario = usuarioActual(session);
         if (usuario == null) {
             return ResponseEntity.status(401).build();
         }
         if (!esPersonal(usuario)) {
-            return ResponseEntity.status(403).body(Map.of("error", "No tiene permisos para consultar pedidos."));
+            return ResponseEntity.status(403).build();
         }
         try {
             List<UUID> sucursalIds = pedidoService.sucursalesParaEventos(usuario);
@@ -179,7 +182,7 @@ public class PedidoController {
                     .contentType(MediaType.TEXT_EVENT_STREAM)
                     .body(emitter);
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(403).build();
         }
     }
 
