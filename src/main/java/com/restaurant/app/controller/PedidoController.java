@@ -7,6 +7,7 @@ import com.restaurant.app.model.Usuario;
 import com.restaurant.app.services.PagoService;
 import com.restaurant.app.services.PedidoEventosService;
 import com.restaurant.app.services.PedidoService;
+import com.restaurant.app.services.ReembolsoService;
 import com.restaurant.app.services.StripePaymentService;
 import com.restaurant.app.util.PedidosSesionHttp;
 import com.stripe.exception.StripeException;
@@ -33,11 +34,14 @@ public class PedidoController {
     private final PagoService pagoService;
     private final PedidoEventosService eventosService;
     private final StripePaymentService stripePaymentService;
+    private final ReembolsoService reembolsoService;
 
     public PedidoController(PedidoService pedidoService,
                             PagoService pagoService,
                             PedidoEventosService eventosService,
-                            StripePaymentService stripePaymentService) {
+                            StripePaymentService stripePaymentService,
+                            ReembolsoService reembolsoService) {
+        this.reembolsoService = reembolsoService;
         this.pedidoService = pedidoService;
         this.pagoService = pagoService;
         this.eventosService = eventosService;
@@ -146,6 +150,20 @@ public class PedidoController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
             return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /** RF032: qué pasará (o pasó) con el dinero de este pedido; lo ve su dueño o el personal. */
+    @GetMapping("/{pedidoId}/reembolso")
+    public ResponseEntity<?> estadoReembolso(@PathVariable UUID pedidoId, HttpSession session) {
+        Usuario usuario = usuarioActual(session);
+        if (!puedeAccederPago(usuario, pedidoId, session)) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            return ResponseEntity.ok(reembolsoService.estadoParaCliente(pedidoId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
         }
     }
 

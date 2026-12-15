@@ -298,6 +298,43 @@ class Sprint4y5IntegracionTest {
         assertEquals("COMPLETADO", completado.get("estado"));
     }
 
+    @Test
+    void elReembolsoSigueElMetodoConQueSePagoYElClienteVeSuEstado() {
+        // Efectivo pagado: se devuelve en efectivo y queda completado en el acto.
+        Pedido efectivo = pedidoConfirmado(null);
+        Pedido p = pedidos.findById(efectivo.getId()).orElseThrow();
+        p.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
+        p.setPagoMetodo(CatalogoPedidos.METODO_EFECTIVO);
+        pedidos.save(p);
+        assertEquals("PREVISTO", reembolsoService.estadoParaCliente(p.getId()).get("estado"));
+        pedidoService.cancelarPedido(admin, p.getId(), "Producto agotado");
+        assertEquals("PENDIENTE", reembolsoService.estadoParaCliente(p.getId()).get("estado"));
+        assertEquals("EFECTIVO", reembolsoService.pendientes(admin).get(0).get("metodoSugerido"));
+        Map<String, Object> enEfectivo = reembolsoService.crear(admin, p.getId(), Map.of("monto", "1000"));
+        assertEquals("EFECTIVO", enEfectivo.get("metodo"));
+        assertEquals("COMPLETADO", enEfectivo.get("estado"));
+
+        // Transferencia web: Nequi de origen, sin pedir nada al administrador.
+        Pedido transf = pedidoConfirmado(null);
+        Pedido t = pedidos.findById(transf.getId()).orElseThrow();
+        t.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
+        t.setPagoMetodo(CatalogoPedidos.METODO_TRANSFERENCIA);
+        t.setPagoCuentaOrigen("3155550123");
+        pedidos.save(t);
+        pedidoService.cancelarPedido(admin, t.getId(), "Producto agotado");
+        Map<String, Object> vista = reembolsoService.estadoParaCliente(t.getId());
+        assertEquals("NEQUI", vista.get("metodo"));
+        assertEquals("···0123", vista.get("destino"));
+        Map<String, Object> aNequi = reembolsoService.crear(admin, t.getId(), Map.of("monto", "1000"));
+        assertEquals("NEQUI", aNequi.get("metodo"));
+        assertEquals("3155550123", aNequi.get("destino"));
+        assertEquals("EN_PROCESO", reembolsoService.estadoParaCliente(t.getId()).get("estado"));
+
+        // Sin pago registrado (contra entrega sin cobrar): no hay nada que devolver.
+        Pedido sinPago = pedidoConfirmado(null);
+        assertEquals("NO_APLICA", reembolsoService.estadoParaCliente(sinPago.getId()).get("estado"));
+    }
+
     // ------------------------------------------------------------ RF017 / RF021 / RF042
 
     @Test

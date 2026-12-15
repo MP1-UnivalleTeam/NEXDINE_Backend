@@ -39,7 +39,7 @@ public class ReembolsoService {
 
     private static final Logger logger = LoggerFactory.getLogger(ReembolsoService.class);
     private static final Set<String> ROLES_ADMIN = Set.of("ADMINISTRADOR", "SUPERADMIN");
-    private static final Set<String> METODOS = Set.of("NEQUI", "TARJETA");
+    private static final Set<String> METODOS = Set.of("NEQUI", "TARJETA", "EFECTIVO");
     private static final Set<String> ESTADOS_FINALES = Set.of("COMPLETADO", "RECHAZADO");
 
     private final ReembolsoRepository reembolsoRepository;
@@ -104,6 +104,7 @@ public class ReembolsoService {
                     fila.put("correo", pedido.getCorreo() != null ? pedido.getCorreo() : "");
                     fila.put("pagoMetodo", pedido.getPagoMetodo() != null ? pedido.getPagoMetodo() : "");
                     fila.put("cuentaOrigen", pedido.getPagoCuentaOrigen() != null ? pedido.getPagoCuentaOrigen() : "");
+                    fila.put("metodoSugerido", metodoSugerido(pedido));
                     fila.put("motivoCancelacion", pedido.getMotivoCancelacion() != null ? pedido.getMotivoCancelacion() : "");
                     fila.put("fechaCancelacion", pedido.getFechaCancelacion());
                     fila.put("pagado", pagado);
@@ -136,9 +137,12 @@ public class ReembolsoService {
             throw new IllegalArgumentException("Cancela el pedido (con su motivo) antes de reembolsarlo.");
         }
 
-        String metodo = FacturacionService.obligatorio(datos.get("metodo"), "El método", 20).toUpperCase();
+        // Si no se indica, se devuelve por donde pagó el cliente.
+        String metodo = FacturacionService.opcional(datos.get("metodo"), 20) != null
+                ? FacturacionService.opcional(datos.get("metodo"), 20).toUpperCase()
+                : metodoSugerido(pedido);
         if (!METODOS.contains(metodo)) {
-            throw new IllegalArgumentException("El reembolso solo puede ir a Nequi o a la tarjeta.");
+            throw new IllegalArgumentException("El reembolso solo puede ir a Nequi, a la tarjeta o en efectivo.");
         }
         BigDecimal monto = leerMonto(datos.get("monto"));
         BigDecimal disponible = montoPagado(pedido).subtract(montoYaReembolsado(pedidoId));
@@ -161,7 +165,8 @@ public class ReembolsoService {
         reembolso.setMonto(monto);
         reembolso.setMetodo(metodo);
         reembolso.setDestino("NEQUI".equals(metodo) ? destino.replaceAll("\\s", "") : destino);
-        reembolso.setEstado("EN_PROCESO");
+        // En efectivo se entrega en el momento: no hay nada pendiente.
+        reembolso.setEstado("EFECTIVO".equals(metodo) ? "COMPLETADO" : "EN_PROCESO");
         reembolso.setMotivo(FacturacionService.opcional(datos.get("motivo"), 300) != null
                 ? FacturacionService.opcional(datos.get("motivo"), 300) : pedido.getMotivoCancelacion());
         String correo = CorreoService.normalizarCorreo(FacturacionService.opcional(datos.get("correo"), 150));
@@ -221,6 +226,45 @@ public class ReembolsoService {
         reembolso.setCorreo(destino);
         reembolso.setFechaEnvioCorreo(LocalDateTime.now());
         return aMapa(reembolsoRepository.save(reembolso));
+    }
+
+    /** Cómo se devuelve el dinero según cómo se pagó: transferencia→Nequi, tarjeta→tarjeta, efectivo→efectivo. */
+    static String metodoSugerido(Pedido pedido) {
+        String pago = pedido.getPagoMetodo() == null ? "" : pedido.getPagoMetodo();
+        return switch (pago) {
+            case CatalogoPedidos.METODO_TARJETA -> "TARJETA";
+            case CatalogoPedidos.METODO_EFECTIVO, CatalogoPedidos.METODO_CONTRA_ENTREGA -> "EFECTIVO";
+            default -> "NEQUI";
+        };
+    }
+
+    /**
+     * Lo que ve el cliente sobre su dinero: si aplica reembolso, por dónde volverá y en qué estado va.
+     * Estados: NO_APLICA (no se cobró nada), PREVISTO (se devolvería si cancela), PENDIENTE (cancelado,
+     * el restaurante aún no lo procesa), EN_PROCESO, COMPLETADO.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> estadoParaCliente(UUID pedidoId) {
+        Pedido pedido = pedidoRepository.findById(pedidoId)
+                .orElseThrow(() -> new IllegalArgumentException("Pedido no encontrado."));
+        Map<String, Object> r = new LinkedHashMap<>();
+        boolean pagado = CatalogoPedidos.PAGO_PAGADO.equals(pedido.getPagoEstado())
+                || CatalogoPedidos.PAGO_PARCIAL.equals(pedido.getPagoEstado());
+        if (!pagado) {
+            r.put("estado", "NO_APLICA");
+            return r;
+        }
+        Reembolso ultimo = reembolsoRepository.findByPedidoIdOrderByFechaCreacionDesc(pedidoId).stream()
+                .filter(x -> !"RECHAZADO".equals(x.getEstado())).findFirst().orElse(null);
+        String metodo = ultimo != null ? ultimo.getMetodo() : metodoSugerido(pedido);
+        String destino = ultimo != null && ultimo.getDestino() != null ? ultimo.getDestino()
+                : (pedido.getPagoCuentaOrigen() != null ? pedido.getPagoCuentaOrigen() : "");
+        r.put("metodo", metodo);
+        r.put("destino", destino.length() > 4 ? "···" + destino.substring(destino.length() - 4) : destino);
+        r.put("monto", ultimo != null ? ultimo.getMonto() : montoPagado(pedido));
+        r.put("estado", ultimo != null ? ultimo.getEstado()
+                : (CatalogoPedidos.ESTADO_CANCELADO.equals(pedido.getEstado()) ? "PENDIENTE" : "PREVISTO"));
+        return r;
     }
 
     private BigDecimal montoPagado(Pedido pedido) {

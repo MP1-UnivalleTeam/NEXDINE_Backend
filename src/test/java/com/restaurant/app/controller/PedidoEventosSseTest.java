@@ -5,6 +5,7 @@ import com.restaurant.app.model.Usuario;
 import com.restaurant.app.services.PagoService;
 import com.restaurant.app.services.PedidoEventosService;
 import com.restaurant.app.services.PedidoService;
+import com.restaurant.app.services.ReembolsoService;
 import com.restaurant.app.services.StripePaymentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,7 @@ class PedidoEventosSseTest {
         pedidoService = mock(PedidoService.class);
         pagoService = mock(PagoService.class);
         PedidoController controller = new PedidoController(pedidoService, pagoService,
-                new PedidoEventosService(), mock(StripePaymentService.class));
+                new PedidoEventosService(), mock(StripePaymentService.class), mock(ReembolsoService.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
