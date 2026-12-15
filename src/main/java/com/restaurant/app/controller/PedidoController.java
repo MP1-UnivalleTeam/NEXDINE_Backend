@@ -1,6 +1,8 @@
 package com.restaurant.app.controller;
 
+import com.restaurant.app.dto.PedidoInvitadoCompletoRequest;
 import com.restaurant.app.dto.PedidoManualRequest;
+import com.restaurant.app.services.PedidoInvitadoService;
 import com.restaurant.app.model.ItemPedido;
 import com.restaurant.app.model.Pedido;
 import com.restaurant.app.model.Usuario;
@@ -31,18 +33,21 @@ public class PedidoController {
     private static final Logger logger = LoggerFactory.getLogger(PedidoController.class);
 
     private final PedidoService pedidoService;
+    private final PedidoInvitadoService pedidoInvitadoService;
     private final PagoService pagoService;
     private final PedidoEventosService eventosService;
     private final StripePaymentService stripePaymentService;
     private final ReembolsoService reembolsoService;
 
     public PedidoController(PedidoService pedidoService,
+                            PedidoInvitadoService pedidoInvitadoService,
                             PagoService pagoService,
                             PedidoEventosService eventosService,
                             StripePaymentService stripePaymentService,
                             ReembolsoService reembolsoService) {
         this.reembolsoService = reembolsoService;
         this.pedidoService = pedidoService;
+        this.pedidoInvitadoService = pedidoInvitadoService;
         this.pagoService = pagoService;
         this.eventosService = eventosService;
         this.stripePaymentService = stripePaymentService;
@@ -201,6 +206,44 @@ public class PedidoController {
                     .body(emitter);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(403).build();
+        }
+    }
+
+    /** Crea el pedido completo (productos, propina, cupón y pago) de una vez: todo o nada. */
+    @PostMapping("/invitado/completo")
+    public ResponseEntity<?> crearPedidoInvitadoCompleto(@RequestBody PedidoInvitadoCompletoRequest solicitud,
+                                                         HttpSession session) {
+        if (solicitud.nombre() == null || solicitud.nombre().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "El nombre es obligatorio"));
+        }
+        if (solicitud.telefono() == null || solicitud.telefono().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "El teléfono es obligatorio"));
+        }
+        if (!"DOMICILIO".equals(solicitud.tipoServicio()) && !"PARA_LLEVAR".equals(solicitud.tipoServicio())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Tipo de servicio inválido"));
+        }
+        if ("DOMICILIO".equals(solicitud.tipoServicio())
+                && (solicitud.direccion() == null || solicitud.direccion().isBlank())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "La dirección es obligatoria para domicilio"));
+        }
+        try {
+            Usuario usuario = usuarioActual(session);
+            UUID clienteId = null;
+            String correoAviso = solicitud.correo();
+            if (usuario != null && "CLIENTE".equals(usuario.getRol())) {
+                clienteId = usuario.getId();
+                if (correoAviso == null || correoAviso.isBlank()) {
+                    correoAviso = usuario.getCorreo();
+                }
+            }
+            Pedido pedido = pedidoInvitadoService.crearCompleto(solicitud, clienteId, correoAviso);
+            PedidosSesionHttp.registrar(session, pedido.getId());
+            return ResponseEntity.ok(pedidoService.obtenerResumen(pedido.getId()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            logger.error("No se pudo crear el pedido completo", e);
+            return ResponseEntity.status(500).body(Map.of("error", "No fue posible crear el pedido"));
         }
     }
 

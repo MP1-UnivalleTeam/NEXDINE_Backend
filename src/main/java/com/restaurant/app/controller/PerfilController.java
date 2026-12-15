@@ -3,6 +3,7 @@ package com.restaurant.app.controller;
 import com.restaurant.app.model.Usuario;
 import com.restaurant.app.services.CloudinaryStorageService;
 import com.restaurant.app.services.PerfilService;
+import com.restaurant.app.services.UserService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,9 +25,11 @@ import java.util.Map;
 public class PerfilController {
 
     private final PerfilService perfilService;
+    private final UserService userService;
 
-    public PerfilController(PerfilService perfilService) {
+    public PerfilController(PerfilService perfilService, UserService userService) {
         this.perfilService = perfilService;
+        this.userService = userService;
     }
 
     @GetMapping
@@ -40,6 +43,16 @@ public class PerfilController {
         Usuario usuario = RespuestasApi.usuario(session);
         return RespuestasApi.ejecutar(usuario,
                 () -> refrescarSesion(session, perfilService.actualizar(usuario, datos)));
+    }
+
+    /** Cambio de contraseña del propio usuario: pide la actual y no cierra la sesión. */
+    @PostMapping("/contrasena")
+    public ResponseEntity<?> cambiarContrasena(@RequestBody Map<String, String> datos, HttpSession session) {
+        Usuario usuario = RespuestasApi.usuario(session);
+        return RespuestasApi.ejecutar(usuario, () -> {
+            userService.cambiarContrasena(usuario.getId(), datos.get("actual"), datos.get("nueva"));
+            return Map.of("mensaje", "Contraseña actualizada.");
+        });
     }
 
     @PostMapping(value = "/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

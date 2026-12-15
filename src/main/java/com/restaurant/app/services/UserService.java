@@ -64,6 +64,23 @@ private boolean verificarYMigrar(Usuario usuario, String contrasenaPlana) {
     return coincide;
 }
 
+/** El usuario cambia su propia contraseña: exige la actual y guarda la nueva con BCrypt. */
+public void cambiarContrasena(UUID usuarioId, String actual, String nueva) {
+    Usuario usuario = userRepository.findById(usuarioId)
+            .orElseThrow(() -> new IllegalStateException("La cuenta ya no existe."));
+    if (nueva == null || nueva.length() < 6 || nueva.length() > 255) {
+        throw new IllegalArgumentException("La contraseña debe tener entre 6 y 255 caracteres.");
+    }
+    if (!verificarYMigrar(usuario, actual)) {
+        throw new IllegalArgumentException("La contraseña actual no es correcta.");
+    }
+    if (nueva.equals(actual)) {
+        throw new IllegalArgumentException("La nueva contraseña debe ser distinta de la actual.");
+    }
+    usuario.setContraseña(cifrarContrasena(nueva));
+    userRepository.save(usuario);
+}
+
 public Optional<Usuario> login(String nombre,
                                String contraseña) {
 
