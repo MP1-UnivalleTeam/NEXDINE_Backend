@@ -47,6 +47,9 @@ public final class CatalogoPedidos {
     public static final String METODO_TRANSFERENCIA = "TRANSFERENCIA";
     public static final String METODO_ONLINE = "ONLINE";
 
+    /** Referencia que marca un pago con tarjeta simulado (sin pasarela): su reembolso no pasa por Stripe. */
+    public static final String REFERENCIA_TARJETA_SIMULADA = "TARJETA SIMULADA";
+
     public static final Set<String> METODOS_PAGO = Set.of(
             METODO_CONTRA_ENTREGA, METODO_EFECTIVO, METODO_TARJETA,
             METODO_TRANSFERENCIA, METODO_ONLINE);

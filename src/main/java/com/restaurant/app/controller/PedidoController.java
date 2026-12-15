@@ -389,13 +389,32 @@ public class PedidoController {
     @PostMapping("/{pedidoId}/pago/transferencia-simulada")
     public ResponseEntity<?> pagarTransferenciaSimulada(@PathVariable UUID pedidoId,
                                                         @RequestParam String cuentaOrigen,
+                                                        @RequestParam(required = false) String banco,
                                                         HttpSession session) {
         Usuario usuario = usuarioActual(session);
         if (!puedeAccederPago(usuario, pedidoId, session)) {
             return ResponseEntity.notFound().build();
         }
         try {
-            pagoService.pagarTransferenciaSimulada(actorPago(usuario), pedidoId, cuentaOrigen);
+            pagoService.pagarTransferenciaSimulada(actorPago(usuario), pedidoId, cuentaOrigen, banco);
+            return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{pedidoId}/pago/tarjeta-simulada")
+    public ResponseEntity<?> pagarTarjetaSimulada(@PathVariable UUID pedidoId,
+                                                  @RequestParam String ultimos4,
+                                                  HttpSession session) {
+        Usuario usuario = usuarioActual(session);
+        if (!puedeAccederPago(usuario, pedidoId, session)) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            pagoService.pagarTarjetaSimulada(actorPago(usuario), pedidoId, ultimos4);
             return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
