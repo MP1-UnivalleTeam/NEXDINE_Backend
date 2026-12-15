@@ -1,5 +1,7 @@
 package com.restaurant.app.services;
 
+import com.restaurant.app.util.CatalogoPedidos;
+
 import com.restaurant.app.model.ConfiguracionFacturacion;
 import com.restaurant.app.model.Factura;
 import com.restaurant.app.model.Pedido;
@@ -111,6 +113,10 @@ public class FacturacionService {
         Pedido pedido = pedidoEnContexto(actor, pedidoId);
         if (!ESTADOS_FACTURABLES.contains(pedido.getEstado())) {
             throw new IllegalArgumentException("Solo se facturan pedidos listos o entregados.");
+        }
+        // RF030 paso 2: solo se factura un pedido pagado.
+        if (!CatalogoPedidos.PAGO_PAGADO.equals(pedido.getPagoEstado())) {
+            throw new IllegalArgumentException("Solo se facturan pedidos pagados. Registra el pago primero.");
         }
         Factura existente = facturaRepository.findByPedidoId(pedidoId).orElse(null);
         if (existente != null) {

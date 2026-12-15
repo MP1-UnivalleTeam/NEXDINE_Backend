@@ -19,22 +19,28 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Las notificaciones en vivo de pedidos deben abrir un flujo SSE, no fallar con 500. */
+/** Notificaciones en vivo (SSE) y pago del pedido propio de un cliente registrado. */
 class PedidoEventosSseTest {
 
     private MockMvc mockMvc;
     private PedidoService pedidoService;
+    private PagoService pagoService;
 
     @BeforeEach
     void configurar() {
         pedidoService = mock(PedidoService.class);
-        PedidoController controller = new PedidoController(pedidoService, mock(PagoService.class),
+        pagoService = mock(PagoService.class);
+        PedidoController controller = new PedidoController(pedidoService, pagoService,
                 new PedidoEventosService(), mock(StripePaymentService.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -58,6 +64,21 @@ class PedidoEventosSseTest {
         assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
         assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
         assertThat(resultado.getResponse().getContentAsString()).contains("event:conectado");
+    }
+
+    @Test
+    void unClienteRegistradoEligeElMetodoDePagoDeSuPedido() throws Exception {
+        Usuario cliente = new com.restaurant.app.model.Cliente();
+        cliente.setRol("CLIENTE");
+        UUID pedidoId = UUID.randomUUID();
+        MockHttpSession sesion = sesionDe(cliente);
+        com.restaurant.app.util.PedidosSesionHttp.registrar(sesion, pedidoId);
+
+        mockMvc.perform(put("/api/pedidos/" + pedidoId + "/pago/metodo").param("metodo", "EFECTIVO")
+                        .session(sesion))
+                .andExpect(status().isOk());
+        // El dueño del pedido no es personal: el servicio de pagos lo recibe como cliente anónimo.
+        verify(pagoService).solicitarMetodoPago(isNull(), eq(pedidoId), eq("EFECTIVO"));
     }
 
     @Test

@@ -273,6 +273,10 @@ public class RecordatorioService {
         }
         r.setDestinatarios(correos.isEmpty() ? null : String.join(", ", correos));
         r.setActivo(!Boolean.FALSE.equals(datos.get("activo")));
+        // RF027 (excepción 4.1): uno de una sola vez debe quedar en el futuro; pausado se permite.
+        if (r.isActivo() && r.getFecha() != null && !r.getFecha().atTime(r.getHora()).isAfter(ahora())) {
+            throw new IllegalArgumentException("Fecha inválida: elige una fecha y hora futuras.");
+        }
     }
 
     private Recordatorio cargar(Usuario actor, UUID id) {

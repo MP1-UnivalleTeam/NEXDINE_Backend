@@ -242,6 +242,13 @@ class Sprint4y5IntegracionTest {
         pedidoService.actualizarEstado(admin, pedido.getId(), "EN_PREPARACION");
         pedidoService.actualizarEstado(admin, pedido.getId(), "LISTO");
 
+        IllegalArgumentException sinPago = assertThrows(IllegalArgumentException.class,
+                () -> facturacionService.emitir(admin, pedido.getId(), Map.of()));
+        assertTrue(sinPago.getMessage().contains("pagados"));
+        Pedido pagado = pedidos.findById(pedido.getId()).orElseThrow();
+        pagado.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
+        pedidos.save(pagado);
+
         assertThrows(IllegalStateException.class,
                 () -> facturacionService.emitir(admin, pedido.getId(), Map.of()));
 
@@ -322,6 +329,22 @@ class Sprint4y5IntegracionTest {
         assertEquals(1, recordatorioService.dispararPendientes());
         assertEquals(0, recordatorioService.dispararPendientes());
         assertEquals(1, recordatorioService.avisos(admin, ahora.minusMinutes(5)).size());
+    }
+
+    @Test
+    void recordatorioDeUnaVezEnElPasadoSeRechazaConFechaInvalida() {
+        LocalDateTime ayer = recordatorioService.ahora().minusDays(1);
+        Map<String, Object> datos = new HashMap<>(Map.of(
+                "titulo", "Prueba", "frecuencia", "UNA_VEZ", "canales", List.of("APP"),
+                "fecha", ayer.toLocalDate().toString(), "hora", "10:00"));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> recordatorioService.crear(admin, datos));
+        assertTrue(error.getMessage().startsWith("Fecha inválida"));
+
+        // Pausado sí se puede guardar (por ejemplo, al desactivar uno que ya pasó).
+        datos.put("activo", false);
+        assertNotNull(recordatorioService.crear(admin, datos));
     }
 
     @Test

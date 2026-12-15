@@ -320,8 +320,8 @@ public class PedidoController {
             return ResponseEntity.notFound().build();
         }
         try {
-            pagoService.solicitarMetodoPago(usuario, pedidoId, metodo);
-            return ResponseEntity.ok(pagoService.obtenerPago(usuario, pedidoId));
+            pagoService.solicitarMetodoPago(actorPago(usuario), pedidoId, metodo);
+            return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
@@ -338,8 +338,8 @@ public class PedidoController {
             return ResponseEntity.notFound().build();
         }
         try {
-            pagoService.registrarMontoEfectivo(usuario, pedidoId, montoRecibido);
-            return ResponseEntity.ok(pagoService.obtenerPago(usuario, pedidoId));
+            pagoService.registrarMontoEfectivo(actorPago(usuario), pedidoId, montoRecibido);
+            return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
@@ -387,7 +387,7 @@ public class PedidoController {
         try {
             Pedido pedido = pagoService.registrarPagoEnLinea(
                     usuario, pedidoId, monto, referencia, anticipo);
-            return ResponseEntity.ok(pagoService.obtenerPago(usuario, pedidoId));
+            return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
@@ -426,7 +426,7 @@ public class PedidoController {
         }
         try {
             return ResponseEntity.ok(stripePaymentService.crearPaymentIntent(
-                    usuario, pedidoId, anticipo));
+                    actorPago(usuario), pedidoId, anticipo));
         } catch (StripePaymentService.StripeNoConfiguradoException e) {
             return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
@@ -450,7 +450,7 @@ public class PedidoController {
         }
         try {
             return ResponseEntity.ok(
-                    stripePaymentService.cancelarPaymentIntent(usuario, pedidoId));
+                    stripePaymentService.cancelarPaymentIntent(actorPago(usuario), pedidoId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
@@ -471,7 +471,7 @@ public class PedidoController {
             return ResponseEntity.notFound().build();
         }
         try {
-            return ResponseEntity.ok(pagoService.obtenerPago(usuario, pedidoId));
+            return ResponseEntity.ok(pagoService.obtenerPago(actorPago(usuario), pedidoId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(404).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
@@ -498,6 +498,14 @@ public class PedidoController {
     private boolean puedeAccederPago(Usuario usuario, UUID pedidoId, HttpSession session) {
         return (usuario != null && esPersonal(usuario))
                 || esDuenoDelPedido(usuario, pedidoId, session);
+    }
+
+    /**
+     * Los servicios de pago solo validan permisos de personal. El dueño del pedido
+     * (ya validado con puedeAccederPago) se les pasa como null, igual que un invitado.
+     */
+    private Usuario actorPago(Usuario usuario) {
+        return usuario != null && esPersonal(usuario) ? usuario : null;
     }
 
     /** El pedido se creó en esta sesión o pertenece al cliente registrado. */
