@@ -90,8 +90,9 @@ public class PagoService {
         String cuenta = null;
         if (CatalogoPedidos.METODO_TRANSFERENCIA.equals(normalizado) && cuentaOrigen != null && !cuentaOrigen.isBlank()) {
             cuenta = cuentaOrigen.replaceAll("\\s", "");
-            if (!cuenta.matches("3\\d{9}")) {
-                throw new IllegalArgumentException("El celular Nequi debe tener 10 dígitos y empezar por 3.");
+            // PSE: número de cuenta bancaria o celular (Nequi/Daviplata) desde el que transfiere.
+            if (!cuenta.matches("\\d{6,20}")) {
+                throw new IllegalArgumentException("El número de cuenta debe tener entre 6 y 20 dígitos.");
             }
         }
         if (normalizado.equals(pedido.getPagoMetodo())) {
@@ -213,16 +214,51 @@ public class PagoService {
     }
 
     /** Pago simulado de una transferencia hecha por el dueño del pedido (cliente o invitado). */
-    @Transactional
     public Pedido pagarTransferenciaSimulada(Usuario actor, UUID pedidoId, String cuentaOrigen) {
+        return pagarTransferenciaSimulada(actor, pedidoId, cuentaOrigen, null);
+    }
+
+    /**
+     * Transferencia PSE simulada: se guarda el banco (en la referencia del pago) y el número
+     * de cuenta desde el que paga; a esa misma cuenta irá un eventual reembolso.
+     */
+    @Transactional
+    public Pedido pagarTransferenciaSimulada(Usuario actor, UUID pedidoId, String cuentaOrigen, String banco) {
         if (!pagoSimulado) {
             throw new IllegalStateException("El pago simulado está desactivado.");
         }
         if (cuentaOrigen == null || cuentaOrigen.isBlank()) {
-            throw new IllegalArgumentException("Indica el celular Nequi desde el que transfieres.");
+            throw new IllegalArgumentException("Indica el número de cuenta desde el que transfieres.");
         }
         solicitarMetodoPago(actor, pedidoId, CatalogoPedidos.METODO_TRANSFERENCIA, cuentaOrigen);
         Pedido pedido = cargarPedidoAutorizado(actor, pedidoId);
+        if (banco != null && !banco.isBlank()) {
+            String referencia = "PSE · " + banco.trim();
+            pedido.setPagoReferencia(referencia.length() > 100 ? referencia.substring(0, 100) : referencia);
+        }
+        pedido.setPagoImporteRecibido(pedidoService.obtenerTotalCalculado(pedidoId).setScale(2, RoundingMode.HALF_UP));
+        pedido.setPagoCambio(BigDecimal.ZERO);
+        pedido.setPagoFechaActualizacion(LocalDateTime.now());
+        return marcarPagado(pedido);
+    }
+
+    /**
+     * Pago simulado con tarjeta hecho por el dueño del pedido. Los datos de la tarjeta nunca
+     * llegan al servidor: solo los últimos 4 dígitos, para devolver un reembolso a esa tarjeta.
+     */
+    @Transactional
+    public Pedido pagarTarjetaSimulada(Usuario actor, UUID pedidoId, String ultimos4) {
+        if (!pagoSimulado) {
+            throw new IllegalStateException("El pago simulado está desactivado.");
+        }
+        String digitos = ultimos4 == null ? "" : ultimos4.replaceAll("\\s", "");
+        if (!digitos.matches("\\d{4}")) {
+            throw new IllegalArgumentException("Indica los últimos 4 dígitos de la tarjeta.");
+        }
+        solicitarMetodoPago(actor, pedidoId, CatalogoPedidos.METODO_TARJETA, null);
+        Pedido pedido = cargarPedidoAutorizado(actor, pedidoId);
+        pedido.setPagoCuentaOrigen(digitos);
+        pedido.setPagoReferencia(CatalogoPedidos.REFERENCIA_TARJETA_SIMULADA);
         pedido.setPagoImporteRecibido(pedidoService.obtenerTotalCalculado(pedidoId).setScale(2, RoundingMode.HALF_UP));
         pedido.setPagoCambio(BigDecimal.ZERO);
         pedido.setPagoFechaActualizacion(LocalDateTime.now());

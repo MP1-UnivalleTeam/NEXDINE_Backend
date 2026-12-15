@@ -152,12 +152,24 @@ public class ReembolsoService {
                     + disponible.setScale(0, RoundingMode.HALF_UP).toPlainString() + ").");
         }
         String destino = FacturacionService.opcional(datos.get("destino"), 60);
-        if ("NEQUI".equals(metodo) && destino == null) {
-            // Por defecto se devuelve a la misma cuenta desde la que transfirió el cliente.
+        boolean cuentaDelPedido = false;
+        if ("NEQUI".equals(metodo) && destino == null && pedido.getPagoCuentaOrigen() != null) {
+            // Por defecto se devuelve a la misma cuenta (PSE o Nequi) desde la que transfirió el cliente.
             destino = pedido.getPagoCuentaOrigen();
+            cuentaDelPedido = true;
         }
-        if ("NEQUI".equals(metodo) && (destino == null || !destino.replaceAll("\\s", "").matches("3\\d{9}"))) {
-            throw new IllegalArgumentException("Indica el número de celular Nequi (10 dígitos, empieza por 3).");
+        if ("NEQUI".equals(metodo)) {
+            String digitos = destino == null ? "" : destino.replaceAll("\\s", "");
+            boolean valido = cuentaDelPedido ? digitos.matches("\\d{6,20}") : digitos.matches("3\\d{9}");
+            if (!valido) {
+                throw new IllegalArgumentException("Indica el número de celular Nequi (10 dígitos, empieza por 3).");
+            }
+        }
+        if ("TARJETA".equals(metodo) && destino == null
+                && CatalogoPedidos.METODO_TARJETA.equals(pedido.getPagoMetodo())
+                && pedido.getPagoCuentaOrigen() != null) {
+            // Pago con tarjeta en la web: se devuelve a la misma tarjeta (solo se conocen los últimos 4).
+            destino = "Tarjeta ···" + pedido.getPagoCuentaOrigen();
         }
 
         Reembolso reembolso = new Reembolso();
@@ -175,7 +187,9 @@ public class ReembolsoService {
         reembolso.setCreadoPor(actor.getId());
         reembolso.setCreadoPorNombre(actor.getNombre());
 
-        if ("TARJETA".equals(metodo) && CatalogoPedidos.METODO_TARJETA.equals(pedido.getPagoMetodo())) {
+        boolean tarjetaSimulada = CatalogoPedidos.REFERENCIA_TARJETA_SIMULADA.equals(pedido.getPagoReferencia());
+        if ("TARJETA".equals(metodo) && CatalogoPedidos.METODO_TARJETA.equals(pedido.getPagoMetodo())
+                && !tarjetaSimulada) {
             try {
                 reembolso.setReferenciaExterna(stripePaymentService.reembolsarATarjeta(pedidoId, monto));
             } catch (StripeException e) {

@@ -330,6 +330,35 @@ class Sprint4y5IntegracionTest {
         assertEquals("3155550123", aNequi.get("destino"));
         assertEquals("EN_PROCESO", reembolsoService.estadoParaCliente(t.getId()).get("estado"));
 
+        // Transferencia PSE: cuenta bancaria (no celular); el reembolso va a esa misma cuenta.
+        Pedido pse = pedidoConfirmado(null);
+        Pedido ps = pedidos.findById(pse.getId()).orElseThrow();
+        ps.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
+        ps.setPagoMetodo(CatalogoPedidos.METODO_TRANSFERENCIA);
+        ps.setPagoCuentaOrigen("012345678901");
+        ps.setPagoReferencia("PSE · Bancolombia");
+        pedidos.save(ps);
+        pedidoService.cancelarPedido(admin, ps.getId(), "Producto agotado");
+        Map<String, Object> aCuenta = reembolsoService.crear(admin, ps.getId(), Map.of("monto", "1000"));
+        assertEquals("NEQUI", aCuenta.get("metodo"));
+        assertEquals("012345678901", aCuenta.get("destino"));
+
+        // Tarjeta simulada en la web: vuelve a la misma tarjeta sin pasar por Stripe.
+        Pedido tarjeta = pedidoConfirmado(null);
+        Pedido tj = pedidos.findById(tarjeta.getId()).orElseThrow();
+        tj.setPagoEstado(CatalogoPedidos.PAGO_PAGADO);
+        tj.setPagoMetodo(CatalogoPedidos.METODO_TARJETA);
+        tj.setPagoCuentaOrigen("4242");
+        tj.setPagoReferencia(CatalogoPedidos.REFERENCIA_TARJETA_SIMULADA);
+        pedidos.save(tj);
+        pedidoService.cancelarPedido(admin, tj.getId(), "Producto agotado");
+        assertEquals("TARJETA", reembolsoService.pendientes(admin).stream()
+                .filter(f -> tj.getId().equals(f.get("pedidoId"))).findFirst().orElseThrow().get("metodoSugerido"));
+        Map<String, Object> aTarjeta = reembolsoService.crear(admin, tj.getId(), Map.of("monto", "1000"));
+        assertEquals("TARJETA", aTarjeta.get("metodo"));
+        assertEquals("Tarjeta ···4242", aTarjeta.get("destino"));
+        assertEquals("EN_PROCESO", aTarjeta.get("estado"));
+
         // Sin pago registrado (contra entrega sin cobrar): no hay nada que devolver.
         Pedido sinPago = pedidoConfirmado(null);
         assertEquals("NO_APLICA", reembolsoService.estadoParaCliente(sinPago.getId()).get("estado"));

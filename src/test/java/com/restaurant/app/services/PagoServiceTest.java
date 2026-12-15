@@ -178,6 +178,40 @@ class PagoServiceTest {
     }
 
     @Test
+    void transferenciaPseGuardaBancoYCuentaParaElReembolso() {
+        Pedido pedido = pedido("DOMICILIO", "PENDIENTE");
+        when(pedidoRepository.findById(pedido.getId())).thenReturn(Optional.of(pedido));
+        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(i -> i.getArgument(0));
+        when(pedidoService.obtenerTotalCalculado(pedido.getId())).thenReturn(new BigDecimal("100.00"));
+
+        Pedido pagado = pagoService.pagarTransferenciaSimulada(null, pedido.getId(), "0123 4567 8901", "Bancolombia");
+
+        assertEquals("PAGADO", pagado.getPagoEstado());
+        assertEquals("TRANSFERENCIA", pagado.getPagoMetodo());
+        assertEquals("012345678901", pagado.getPagoCuentaOrigen());
+        assertEquals("PSE · Bancolombia", pagado.getPagoReferencia());
+    }
+
+    @Test
+    void tarjetaSimuladaQuedaPagadaYGuardaSoloLosUltimos4() {
+        Pedido pedido = pedido("PARA_LLEVAR", "PENDIENTE");
+        when(pedidoRepository.findById(pedido.getId())).thenReturn(Optional.of(pedido));
+        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(i -> i.getArgument(0));
+        when(pedidoService.obtenerTotalCalculado(pedido.getId())).thenReturn(new BigDecimal("100.00"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pagoService.pagarTarjetaSimulada(null, pedido.getId(), "12"));
+
+        Pedido pagado = pagoService.pagarTarjetaSimulada(null, pedido.getId(), "4242");
+
+        assertEquals("PAGADO", pagado.getPagoEstado());
+        assertEquals("TARJETA", pagado.getPagoMetodo());
+        assertEquals("4242", pagado.getPagoCuentaOrigen());
+        assertEquals("TARJETA SIMULADA", pagado.getPagoReferencia());
+        assertEquals(new BigDecimal("100.00"), pagado.getPagoImporteRecibido());
+    }
+
+    @Test
     void transferenciaSimuladaNoSePuedeSiSeDesactiva() {
         Pedido pedido = pedido("PARA_LLEVAR", "PENDIENTE");
         org.springframework.test.util.ReflectionTestUtils.setField(pagoService, "pagoSimulado", false);
