@@ -24,4 +24,8 @@ COPY --from=build /app/target/*.jar app.jar
 
 EXPOSE 8080
 
+# Arranque rápido y poca memoria (Render free: 512 MB, 0,1 CPU):
+# C1 compila menos, SerialGC es ligero y el 75 % de RAM evita OOM al iniciar.
+ENV JAVA_TOOL_OPTIONS="-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MaxRAMPercentage=75 -Xss512k -Dspring.jmx.enabled=false"
+
 ENTRYPOINT ["java", "-jar", "app.jar"]

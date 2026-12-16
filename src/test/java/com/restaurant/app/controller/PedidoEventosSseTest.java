@@ -41,7 +41,7 @@ class PedidoEventosSseTest {
     void configurar() {
         pedidoService = mock(PedidoService.class);
         pagoService = mock(PagoService.class);
-        PedidoController controller = new PedidoController(pedidoService, pagoService,
+        PedidoController controller = new PedidoController(pedidoService, mock(com.restaurant.app.services.PedidoInvitadoService.class), pagoService,
                 new PedidoEventosService(), mock(StripePaymentService.class), mock(ReembolsoService.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
