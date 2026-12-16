@@ -15,6 +15,8 @@ public record PedidoInvitadoCompletoRequest(
         String correo,
         String metodoPago,
         String cuentaOrigen,
+        String banco,
+        String ultimos4,
         String propinaTipo,
         BigDecimal propinaValor,
         BigDecimal propinaPorcentaje,

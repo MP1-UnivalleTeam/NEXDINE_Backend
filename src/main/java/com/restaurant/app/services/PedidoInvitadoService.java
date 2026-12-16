@@ -39,7 +39,10 @@ public class PedidoInvitadoService {
                 solicitud.tipoServicio(), solicitud.direccion(), solicitud.referencia(), solicitud.sucursalId(),
                 null, clienteId, correoAviso);
         UUID id = pedido.getId();
-        pagoService.solicitarMetodoPago(null, id, solicitud.metodoPago(), solicitud.cuentaOrigen());
+        String metodo = solicitud.metodoPago().trim().toUpperCase().replace(' ', '_').replace('-', '_');
+        boolean transferencia = CatalogoPedidos.METODO_TRANSFERENCIA.equals(metodo);
+        boolean tarjeta = CatalogoPedidos.METODO_TARJETA.equals(metodo);
+        pagoService.solicitarMetodoPago(null, id, solicitud.metodoPago(), transferencia ? solicitud.cuentaOrigen() : null);
         for (PedidoInvitadoCompletoRequest.Item item : solicitud.items()) {
             try {
                 pedidoService.agregarItem(id, item.productoId(), item.cantidad(), item.opcionIds(), item.observaciones());
@@ -51,10 +54,11 @@ public class PedidoInvitadoService {
         }
         Pedido confirmado = pedidoService.confirmarPedido(id, solicitud.propinaTipo(), solicitud.propinaValor(),
                 solicitud.propinaPorcentaje(), solicitud.cuponCodigo());
-        if (CatalogoPedidos.METODO_TRANSFERENCIA.equals(
-                solicitud.metodoPago().trim().toUpperCase().replace(' ', '_').replace('-', '_'))) {
-            // Pago simulado: la transferencia hecha en la web queda pagada al confirmar.
-            pagoService.pagarTransferenciaSimulada(null, id, solicitud.cuentaOrigen());
+        // Pago simulado: la transferencia (PSE) o la tarjeta hechas en la web quedan pagadas al confirmar.
+        if (transferencia) {
+            pagoService.pagarTransferenciaSimulada(null, id, solicitud.cuentaOrigen(), solicitud.banco());
+        } else if (tarjeta) {
+            pagoService.pagarTarjetaSimulada(null, id, solicitud.ultimos4());
         }
         return confirmado;
     }
